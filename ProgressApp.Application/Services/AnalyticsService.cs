@@ -151,50 +151,56 @@ namespace ProgressApp.Application.Services
                 if (milestone == null) return null;
 
                 var today = DateTime.Today;
-                var daysElapsed = (today.Date - milestone.StartDate.Date).Days + 1;
-                daysElapsed = Math.Clamp(daysElapsed, 0, milestone.TargetDays);
 
-                var daysCompletionPercent = milestone.TargetDays > 0
-                    ? Math.Round((double)daysElapsed / milestone.TargetDays * 100, 1)
-                    : 0;
-
-                double totalScore = 0;
-                var allCheckins = milestone.Checkins.ToList();
-                var checkinsByDate = allCheckins.ToDictionary(c => c.Date.Date);
-
-                for (var date = milestone.StartDate.Date;
-                     date <= today.Date && date < milestone.StartDate.Date.AddDays(milestone.TargetDays);
-                     date = date.AddDays(1))
-                {
-                    if (checkinsByDate.TryGetValue(date, out var checkin))
-                        totalScore += CalculateDayScore(checkin, milestone, allCheckins);
-                }
-
-                var consistencyPercent = daysElapsed > 0
-                    ? Math.Round(totalScore / daysElapsed * 100, 1)
-                    : 0;
-
-                var isExpired = today.Date >= milestone.StartDate.Date.AddDays(milestone.TargetDays);
-                var clampedConsistency = Math.Clamp(consistencyPercent, 0, 100);
-
-                return new MilestoneProgress
-                {
-                    MilestoneId = milestone.Id,
-                    TargetDays = milestone.TargetDays,
-                    DaysElapsed = daysElapsed,
-                    DaysCompletionPercent = Math.Clamp(daysCompletionPercent, 0, 100),
-                    ConsistencyPercent = clampedConsistency,
-                    IsExpired = isExpired,
-                    SuggestedStatus = clampedConsistency >= SuccessThresholdPercent
-                        ? MilestoneStatus.Success
-                        : MilestoneStatus.Fail
-                };
+                return CalculateMilestoneProgress(milestone, today);
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Failed to calculate milestone progress.");
                 throw new AppException("Msg_ErrorLoadingGoalProgress", isCritical: true);
             }
+        }
+
+        internal MilestoneProgress CalculateMilestoneProgress(Milestone milestone, DateTime today)
+        {
+            var daysElapsed = (today.Date - milestone.StartDate.Date).Days + 1;
+            daysElapsed = Math.Clamp(daysElapsed, 0, milestone.TargetDays);
+
+            var daysCompletionPercent = milestone.TargetDays > 0
+                ? Math.Round((double)daysElapsed / milestone.TargetDays * 100, 1)
+                : 0;
+
+            double totalScore = 0;
+            var allCheckins = milestone.Checkins.ToList();
+            var checkinsByDate = allCheckins.ToDictionary(c => c.Date.Date);
+
+            for (var date = milestone.StartDate.Date;
+                 date <= today.Date && date < milestone.StartDate.Date.AddDays(milestone.TargetDays);
+                 date = date.AddDays(1))
+            {
+                if (checkinsByDate.TryGetValue(date, out var checkin))
+                    totalScore += CalculateDayScore(checkin, milestone, allCheckins);
+            }
+
+            var consistencyPercent = daysElapsed > 0
+                ? Math.Round(totalScore / daysElapsed * 100, 1)
+                : 0;
+
+            var isExpired = today.Date >= milestone.StartDate.Date.AddDays(milestone.TargetDays);
+            var clampedConsistency = Math.Clamp(consistencyPercent, 0, 100);
+
+            return new MilestoneProgress
+            {
+                MilestoneId = milestone.Id,
+                TargetDays = milestone.TargetDays,
+                DaysElapsed = daysElapsed,
+                DaysCompletionPercent = Math.Clamp(daysCompletionPercent, 0, 100),
+                ConsistencyPercent = clampedConsistency,
+                IsExpired = isExpired,
+                SuggestedStatus = clampedConsistency >= SuccessThresholdPercent
+                    ? MilestoneStatus.Success
+                    : MilestoneStatus.Fail
+            };
         }
 
         private double CalculateDayScore(DailyCheckin checkin, Milestone milestone, List<DailyCheckin> allCheckins)
