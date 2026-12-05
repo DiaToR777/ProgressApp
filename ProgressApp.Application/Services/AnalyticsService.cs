@@ -277,14 +277,13 @@ namespace ProgressApp.Application.Services
 
                 if (periodEnd <= todayDate)
                 {
-                    var daysInPeriod = (periodEnd - periodStart).Days + 1;
                     double periodScoreSum = 0;
 
                     foreach (var action in weeklyActions)
                     {
-                        var scaledTarget = (int)Math.Ceiling(action.TargetCountPerWeek * daysInPeriod / 7.0);
-                        var effectiveTarget = Math.Clamp(scaledTarget, 1, daysInPeriod);
-
+                        var effectiveTarget = action.GetEffectiveTargetForPeriod(periodStart, periodEnd);
+                        if (effectiveTarget <= 0) continue;
+                        
                         var completed = allCheckins
                             .Where(c => c.Date.Date >= periodStart && c.Date.Date <= periodEnd)
                             .SelectMany(c => c.ActionLogs)
