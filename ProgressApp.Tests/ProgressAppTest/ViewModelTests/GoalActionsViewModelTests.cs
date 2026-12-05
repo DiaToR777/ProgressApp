@@ -22,6 +22,7 @@ public sealed class GoalActionsViewModelTests
     {
         _goalServiceMock = new Mock<IGoalService>();
         _messageServiceMock = new Mock<IMessageService>();
+        
         _vm = new GoalActionsViewModel(_goalServiceMock.Object, _messageServiceMock.Object);
 
         _vm.Update(new Goal
@@ -54,20 +55,24 @@ public sealed class GoalActionsViewModelTests
     [TestMethod]
     public async Task RemoveAction_WhenConfirmed_ShouldRemove()
     {
-        _messageServiceMock.Setup(m => m.ShowConfirmationAsync("Msg_ConfirmRemoveAction")).ReturnsAsync(true);
-
+        _messageServiceMock
+            .Setup(m => m.ShowConfirmationAsync("Msg_ConfirmRemoveAction", _existingAction.Title))
+            .ReturnsAsync(true);
+        
         await ((IAsyncRelayCommand)_vm.RemoveActionCommand).ExecuteAsync(_existingAction);
 
         _goalServiceMock.Verify(s => s.RemoveActionAsync(_existingAction.Id), Times.Once);
     }
 
-    [TestMethod]
-    public async Task RemoveAction_WhenCancelled_ShouldNotRemove()
-    {
-        _messageServiceMock.Setup(m => m.ShowConfirmationAsync("Msg_ConfirmRemoveAction")).ReturnsAsync(false);
+        [TestMethod]
+        public async Task RemoveAction_WhenCancelled_ShouldNotRemove()
+        {
+            _messageServiceMock
+                .Setup(m => m.ShowConfirmationAsync("Msg_ConfirmRemoveAction", _existingAction.Title))
+                .ReturnsAsync(false);
+            
+            await ((IAsyncRelayCommand)_vm.RemoveActionCommand).ExecuteAsync(_existingAction);
 
-        await ((IAsyncRelayCommand)_vm.RemoveActionCommand).ExecuteAsync(_existingAction);
-
-        _goalServiceMock.Verify(s => s.RemoveActionAsync(It.IsAny<Guid>()), Times.Never);
-    }
+            _goalServiceMock.Verify(s => s.RemoveActionAsync(It.IsAny<Guid>()), Times.Never);
+        }
 }
