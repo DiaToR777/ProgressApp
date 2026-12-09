@@ -19,7 +19,7 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
         private readonly IMessageService _messageService;
 
         private DateOnly? _firstEntryDate;
-        private DateTime _currentDate = DateTime.Today;
+        private DateOnly _currentDate = DateOnly.FromDateTime(DateTime.Today);
 
         public bool HasActionLogs => SelectedCell?.ActionLogs.Count > 0;
 
@@ -151,7 +151,7 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
             try
             {
                 var firstDate = await _analyticsService.GetFirstEntryDateAsync();
-                _firstEntryDate = firstDate.HasValue ? DateOnly.FromDateTime(firstDate.Value) : null;
+                _firstEntryDate = firstDate.HasValue ? firstDate.Value : null;
             }
             catch (AppException ex)
             {
@@ -172,16 +172,16 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
                 var (from, to) = range == HeatmapRange.Week ? GetCurrentWeek() : GetCurrentMonthAligned();
                 var allCells = await _analyticsService.GetHeatmapCellsAsync(from, to) ?? new List<DayCell>();
 
-                var lookup = allCells.ToDictionary(c => c.Date.Date);
+                var lookup = allCells.ToDictionary(c => c.Date);
 
                 Weeks.Clear();
                 SelectedCell = null;
 
-                var current = from.Date;
-                while (current <= to.Date)
+                var current = from;
+                while (current <= to)
                 {
                     var week = new List<DayCell>();
-                    for (int i = 0; i < 7 && current <= to.Date; i++)
+                    for (int i = 0; i < 7 && current <= to; i++)
                     {
                         week.Add(lookup.TryGetValue(current, out var cell) ? cell : new DayCell { Date = current });
                         current = current.AddDays(1);
@@ -198,8 +198,8 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
 
         private async Task LoadYearAsync(int year)
         {
-            var yearStart = new DateTime(year, 1, 1);
-            var yearEnd = new DateTime(year, 12, 31);
+            var yearStart = new DateOnly(year, 1, 1);
+            var yearEnd = new DateOnly(year, 12, 31);
 
             var alignedStart = yearStart.AddDays(-(((int)yearStart.DayOfWeek + 6) % 7));
             var alignedEnd = yearEnd.AddDays(6 - ((int)yearEnd.DayOfWeek + 6) % 7);
@@ -221,7 +221,7 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
 
             DateOnly firstDate = _firstEntryDate.Value;
             DateOnly currentViewStart = SelectedRange == HeatmapRange.Week
-                ? DateOnly.FromDateTime(GetCurrentWeek().from)
+                ? (GetCurrentWeek().from)
                 : new DateOnly(_currentDate.Year, _currentDate.Month, 1);
 
             return currentViewStart > firstDate;
@@ -232,18 +232,18 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
             if (SelectedRange == HeatmapRange.AllTime) return false;
             if (SelectedRange == HeatmapRange.Month)
                 return new DateTime(_currentDate.Year, _currentDate.Month, 1) < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-            return GetCurrentWeek().to < DateTime.Today;
+            return GetCurrentWeek().to < _currentDate;
         }
 
-        private (DateTime from, DateTime to) GetCurrentWeek()
+        private (DateOnly from, DateOnly to) GetCurrentWeek()
         { 
             var monday = _currentDate.AddDays(-(((int)_currentDate.DayOfWeek + 6) % 7));
             return (monday, monday.AddDays(6));
         }
 
-        private (DateTime from, DateTime to) GetCurrentMonthAligned()
+        private (DateOnly from, DateOnly to) GetCurrentMonthAligned()
         {
-            var firstDay = new DateTime(_currentDate.Year, _currentDate.Month, 1);
+            var firstDay = new DateOnly(_currentDate.Year, _currentDate.Month, 1);
             var lastDay = firstDay.AddMonths(1).AddDays(-1);
             var start = firstDay.AddDays(-(((int)firstDay.DayOfWeek + 6) % 7));
             var lastMonday = lastDay.AddDays(-(((int)lastDay.DayOfWeek + 6) % 7));
