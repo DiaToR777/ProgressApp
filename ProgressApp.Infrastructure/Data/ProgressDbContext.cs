@@ -23,7 +23,6 @@ public class ProgressDbContext : DbContext
     public DbSet<ActionLog> ActionLogs { get; set; } = null!;
     public DbSet<DailyCheckin> Checkins { get; set; } = null!;
     public DbSet<AppSettings> Settings { get; set; } = null!; 
-    private DbSet<JournalEntry> JournalEntries { get; set; } = null!;
     
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
