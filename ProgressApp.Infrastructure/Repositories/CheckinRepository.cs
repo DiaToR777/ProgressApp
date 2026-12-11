@@ -18,10 +18,10 @@ namespace ProgressApp.Infrastructure.Repositories
 
         private async Task<DailyCheckin?> GetTodayInternalAsync(ProgressDbContext context)
         {
-            var today = DateTime.Today;
+            var today = DateOnly.FromDateTime(DateTime.Today);
             return await context.Checkins
                 .Include(c => c.ActionLogs)
-                .FirstOrDefaultAsync(e => e.Date.Date == today);
+                .FirstOrDefaultAsync(e => e.Date == today);
         }
 
         public async Task<DailyCheckin?> GetTodayAsync()

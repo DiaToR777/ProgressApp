@@ -7,10 +7,10 @@ public class Milestone
     public Guid Id { get; set; }
     public Guid GoalId { get; set; }
     
-    public DateTime StartDate { get; set; }
+    public DateOnly StartDate { get; set; }
     public int TargetDays { get; set; }
     
-    public DateTime EndDate => StartDate.AddDays(TargetDays);
+    public DateOnly EndDate => StartDate.AddDays(TargetDays);
     
     public MilestoneStatus Status { get; set; } = MilestoneStatus.Active;
 

@@ -31,10 +31,12 @@ public class MilestoneConsistencyCalculationTests
             TargetCountPerWeek = targetPerWeek
         };
 
-        private static DailyCheckin CreateCheckin(DateTime date, params (Guid actionId, bool completed)[] logs) => new()
+        private static DailyCheckin CreateCheckin(DateOnly date, params (Guid actionId, bool completed)[] logs) => new()
         {
-            Date = date.Date,
+            Date = date,
+            CreatedAt = date.ToDateTime(TimeOnly.MinValue),
             Result = DayResult.Success,
+            Description = "",
             ActionLogs = logs.Select(l => new ActionLog
             {
                 GoalActionId = l.actionId,
@@ -45,8 +47,8 @@ public class MilestoneConsistencyCalculationTests
         [TestMethod]
         public void WeeklyAction_MissedSundayCheckin_ShouldStillCountCompletedWeek()
         {
-            var start = new DateTime(2026, 11, 30);
-            var sunday = new DateTime(2026, 12, 6);
+            var start = new DateOnly(2026, 11, 30);
+            var sunday = new DateOnly(2026, 12, 6);
 
             var weeklyActionId = Guid.NewGuid();
 
@@ -74,8 +76,8 @@ public class MilestoneConsistencyCalculationTests
         [TestMethod]
         public void WeeklyAction_SundayCheckinWithoutWeeklyLog_ShouldCountWeeklyAction()
         {
-            var start = new DateTime(2026, 11, 30); 
-            var sunday = new DateTime(2026, 12, 6); 
+            var start = new DateOnly(2026, 11, 30); 
+            var sunday = new DateOnly(2026, 12, 6); 
 
             var  dailyActionId = Guid.NewGuid();
             var  weeklyActionId = Guid.NewGuid();
@@ -113,8 +115,8 @@ public class MilestoneConsistencyCalculationTests
         [TestMethod]
         public void WeeklyAction_MidWeekStart_ShouldClipWindowAndScaleTarget()
         {
-            var thursday = new DateTime(2026, 12, 3);
-            var sunday = new DateTime(2026, 12, 6);
+            var thursday = new DateOnly(2026, 12, 3);
+            var sunday = new DateOnly(2026, 12, 6);
 
             var  weeklyActionId = Guid.NewGuid();
             
@@ -143,8 +145,8 @@ public class MilestoneConsistencyCalculationTests
         [TestMethod]
         public void WeeklyAction_PartialCompletion_ShouldCalculateProportionalScore()
         {
-            var start = new DateTime(2026, 11, 30);
-            var sunday = new DateTime(2026, 12, 6); 
+            var start = new DateOnly(2026, 11, 30);
+            var sunday = new DateOnly(2026, 12, 6); 
 
             var weeklyActionId = Guid.NewGuid();
             
@@ -172,8 +174,8 @@ public class MilestoneConsistencyCalculationTests
         [TestMethod]
         public void WeeklyAction_OverTarget_ShouldCapAt100Percent()
         {
-            var start = new DateTime(2026, 11, 30); 
-            var sunday = new DateTime(2026, 12, 6); 
+            var start = new DateOnly(2026, 11, 30); 
+            var sunday = new DateOnly(2026, 12, 6); 
 
             var weeklyActionId = Guid.NewGuid();
             
@@ -195,7 +197,7 @@ public class MilestoneConsistencyCalculationTests
             Assert.AreEqual(100.0, progress.ConsistencyPercent, 0.1);
         }
         
-        private MilestoneProgress CalculateProgress(Milestone milestone, DateTime today)
+        private MilestoneProgress CalculateProgress(Milestone milestone, DateOnly today)
         {
             return _analyticsService.CalculateMilestoneProgress(milestone, today);
         }

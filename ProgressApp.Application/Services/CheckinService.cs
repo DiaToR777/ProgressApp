@@ -78,7 +78,8 @@ public class CheckinService : ICheckinService
 
             var checkin = new DailyCheckin
             {
-                Date = DateTime.Today,
+                Date =  DateOnly.FromDateTime(DateTime.Today),
+                CreatedAt = DateTime.Now,
                 Description = description,
                 Result = result,
                 MilestoneId = milestone?.Id
