@@ -19,7 +19,7 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
         private readonly IMessageService _messageService;
 
         private DateOnly? _firstEntryDate;
-        private DateOnly _currentDate = DateOnly.FromDateTime(DateTime.Today);
+        private DateOnly _currentViewDate = DateOnly.FromDateTime(DateTime.Today);
 
         public bool HasActionLogs => SelectedCell?.ActionLogs.Count > 0;
 
@@ -50,7 +50,7 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
         public string PeriodTitle => SelectedRange switch
         {
             HeatmapRange.Week => $"{GetCurrentWeek().from.ToString("dd MMM", TranslationSource.Instance.CurrentCulture)} — {GetCurrentWeek().to.ToString("dd MMM yyyy", TranslationSource.Instance.CurrentCulture)}",
-            HeatmapRange.Month => _currentDate.ToString("MMMM yyyy", TranslationSource.Instance.CurrentCulture),
+            HeatmapRange.Month => _currentViewDate.ToString("MMMM yyyy", TranslationSource.Instance.CurrentCulture),
             HeatmapRange.AllTime => string.Empty,
             _ => string.Empty
         };
@@ -112,12 +112,12 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
         [RelayCommand(CanExecute = nameof(CanGoBack))]
         private async Task PreviousPeriod()
         {
-            _currentDate = SelectedRange switch
+            _currentViewDate = SelectedRange switch
             {
-                HeatmapRange.Week => _currentDate.AddDays(-7),
-                HeatmapRange.Month => _currentDate.AddMonths(-1),
-                HeatmapRange.AllTime => _currentDate.AddYears(-1),
-                _ => _currentDate
+                HeatmapRange.Week => _currentViewDate.AddDays(-7),
+                HeatmapRange.Month => _currentViewDate.AddMonths(-1),
+                HeatmapRange.AllTime => _currentViewDate.AddYears(-1),
+                _ => _currentViewDate
             };
             RefreshUi();
             await LoadAsync(SelectedRange);
@@ -126,12 +126,12 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
         [RelayCommand(CanExecute = nameof(CanGoForward))]
         private async Task NextPeriod()
         {
-            _currentDate = SelectedRange switch
+            _currentViewDate = SelectedRange switch
             {
-                HeatmapRange.Week => _currentDate.AddDays(7),
-                HeatmapRange.Month => _currentDate.AddMonths(1),
-                HeatmapRange.AllTime => _currentDate.AddYears(1),
-                _ => _currentDate
+                HeatmapRange.Week => _currentViewDate.AddDays(7),
+                HeatmapRange.Month => _currentViewDate.AddMonths(1),
+                HeatmapRange.AllTime => _currentViewDate.AddYears(1),
+                _ => _currentViewDate
             };
             RefreshUi();
             await LoadAsync(SelectedRange);
@@ -165,7 +165,7 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
             {
                 if (range == HeatmapRange.AllTime)
                 {
-                    await LoadYearAsync(_currentDate.Year);
+                    await LoadYearAsync(_currentViewDate.Year);
                     return;
                 }
 
@@ -217,12 +217,12 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
         private bool CanGoBack()
         {
             if (!_firstEntryDate.HasValue) return false;
-            if (SelectedRange == HeatmapRange.AllTime) return _currentDate.Year > _firstEntryDate.Value.Year;
+            if (SelectedRange == HeatmapRange.AllTime) return _currentViewDate.Year > _firstEntryDate.Value.Year;
 
             DateOnly firstDate = _firstEntryDate.Value;
             DateOnly currentViewStart = SelectedRange == HeatmapRange.Week
                 ? (GetCurrentWeek().from)
-                : new DateOnly(_currentDate.Year, _currentDate.Month, 1);
+                : new DateOnly(_currentViewDate.Year, _currentViewDate.Month, 1);
 
             return currentViewStart > firstDate;
         }
@@ -231,19 +231,19 @@ namespace ProgressApp.WpfUI.ViewModels.Analytics.Heatmap
         {
             if (SelectedRange == HeatmapRange.AllTime) return false;
             if (SelectedRange == HeatmapRange.Month)
-                return new DateTime(_currentDate.Year, _currentDate.Month, 1) < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-            return GetCurrentWeek().to < _currentDate;
+                return new DateTime(_currentViewDate.Year, _currentViewDate.Month, 1) < new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            return GetCurrentWeek().to < DateOnly.FromDateTime(DateTime.Today);;
         }
 
         private (DateOnly from, DateOnly to) GetCurrentWeek()
         { 
-            var monday = _currentDate.AddDays(-(((int)_currentDate.DayOfWeek + 6) % 7));
+            var monday = _currentViewDate.AddDays(-(((int)_currentViewDate.DayOfWeek + 6) % 7));
             return (monday, monday.AddDays(6));
         }
 
         private (DateOnly from, DateOnly to) GetCurrentMonthAligned()
         {
-            var firstDay = new DateOnly(_currentDate.Year, _currentDate.Month, 1);
+            var firstDay = new DateOnly(_currentViewDate.Year, _currentViewDate.Month, 1);
             var lastDay = firstDay.AddMonths(1).AddDays(-1);
             var start = firstDay.AddDays(-(((int)firstDay.DayOfWeek + 6) % 7));
             var lastMonday = lastDay.AddDays(-(((int)lastDay.DayOfWeek + 6) % 7));
