@@ -204,8 +204,7 @@ namespace ProgressApp.Application.Services
             }
 
             var (weeklyScore, weeklyWeight) = CalculateWeeklyScore(
-                milestoneStart,
-                milestoneEnd,
+                milestone,
                 today,
                 weeklyActions,
                 allCheckins);
@@ -253,12 +252,16 @@ namespace ProgressApp.Application.Services
         }
 
         private static (double Score, double Weight) CalculateWeeklyScore(
-            DateOnly milestoneStart,
-            DateOnly milestoneEnd,
+            Milestone milestone,
             DateOnly todayDate,
             List<GoalAction> weeklyActions,
             List<DailyCheckin> allCheckins)
         {
+            var milestoneStart = milestone.StartDate;
+            var milestoneEnd = milestone.TargetDays > 0
+                ? milestoneStart.AddDays(milestone.TargetDays - 1)
+                : milestoneStart;
+
             if (weeklyActions.Count == 0 || milestoneEnd < milestoneStart)
                 return (0, 0);
 
@@ -270,10 +273,7 @@ namespace ProgressApp.Application.Services
 
             while (currentWeekMonday <= milestoneEnd)
             {
-                var currentWeekSunday = currentWeekMonday.AddDays(6);
-
-                var periodStart = currentWeekMonday < milestoneStart ? milestoneStart : currentWeekMonday;
-                var periodEnd = currentWeekSunday > milestoneEnd ? milestoneEnd : currentWeekSunday;
+                var (periodStart, periodEnd) = GoalAction.GetWeekPeriod(milestone, currentWeekMonday);
 
                 if (periodEnd <= todayDate)
                 {
