@@ -33,9 +33,7 @@ public class GoalAction
     public static (DateOnly Start, DateOnly End) GetWeekPeriod(Milestone milestone, DateOnly weekMonday)
     {
         var milestoneStart = milestone.StartDate;
-        var milestoneEnd = milestone.TargetDays > 0
-            ? milestoneStart.AddDays(milestone.TargetDays - 1)
-            : milestoneStart;
+        var milestoneEnd = milestone.EndDate;
 
         var periodStart = weekMonday < milestoneStart ? milestoneStart : weekMonday;
         var periodEnd = weekMonday.AddDays(6) > milestoneEnd ? milestoneEnd : weekMonday.AddDays(6);
