@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="ProgressApp.WpfUI.Views.Today.TodayView"
+<UserControl x:Class="ProgressApp.WpfUI.Views.Today.TodayView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -178,8 +178,16 @@
                     <ItemsControl ItemsSource="{Binding ActiveActions}" Margin="0,0,0,20">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <CheckBox Content="{Binding Title}" IsChecked="{Binding IsCompleted}" Margin="0,6"
-                                          FontSize="14" />
+                                <CheckBox IsChecked="{Binding IsCompleted}" Margin="0,6" FontSize="14">
+                                    <CheckBox.Content>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Title}" />
+                                            <TextBlock Text="  " />
+                                            <TextBlock Text="{Binding ProgressText}"
+                                                       Visibility="{Binding HasWeeklyProgress, Converter={StaticResource BoolToVis}}" />
+                                        </StackPanel>
+                                    </CheckBox.Content>
+                                </CheckBox>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
