@@ -140,6 +140,12 @@ namespace ProgressApp.Application.Services
 
         public async Task<MilestoneProgress?> GetActiveMilestoneProgressAsync()
         {
+            var analytics = await GetTodayAnalyticsAsync();
+            return analytics?.Progress;
+        }
+
+        public async Task<TodayAnalytics?> GetTodayAnalyticsAsync()
+        {
             try
             {
                 var user = await _userRepository.GetUserAsync();
@@ -152,8 +158,9 @@ namespace ProgressApp.Application.Services
                 if (milestone == null) return null;
 
                 var today = DateOnly.FromDateTime(DateTime.Today);
+                var progress = CalculateMilestoneProgress(milestone, today);
 
-                return CalculateMilestoneProgress(milestone, today);
+                return new TodayAnalytics(progress, milestone.GetCurrentWeekProgress(today));
             }
             catch (Exception ex)
             {
@@ -167,9 +174,7 @@ namespace ProgressApp.Application.Services
             
             var milestoneStart = milestone.StartDate;
             
-            var milestoneEnd = milestone.TargetDays > 0
-                ? milestoneStart.AddDays(milestone.TargetDays - 1)
-                : milestoneStart;
+            var milestoneEnd = milestone.EndDate;
 
             var daysElapsed = (today.DayNumber - milestoneStart.DayNumber) + 1;
             
@@ -204,11 +209,9 @@ namespace ProgressApp.Application.Services
             }
 
             var (weeklyScore, weeklyWeight) = CalculateWeeklyScore(
-                milestoneStart,
-                milestoneEnd,
+                milestone,
                 today,
-                weeklyActions,
-                allCheckins);
+                weeklyActions);
 
             var totalScore = dailyScore + weeklyScore;
             var totalDenominator = dailyWeight + weeklyWeight;
@@ -253,12 +256,13 @@ namespace ProgressApp.Application.Services
         }
 
         private static (double Score, double Weight) CalculateWeeklyScore(
-            DateOnly milestoneStart,
-            DateOnly milestoneEnd,
+            Milestone milestone,
             DateOnly todayDate,
-            List<GoalAction> weeklyActions,
-            List<DailyCheckin> allCheckins)
+            List<GoalAction> weeklyActions)
         {
+            var milestoneStart = milestone.StartDate;
+            var milestoneEnd = milestone.EndDate;
+
             if (weeklyActions.Count == 0 || milestoneEnd < milestoneStart)
                 return (0, 0);
 
@@ -270,10 +274,7 @@ namespace ProgressApp.Application.Services
 
             while (currentWeekMonday <= milestoneEnd)
             {
-                var currentWeekSunday = currentWeekMonday.AddDays(6);
-
-                var periodStart = currentWeekMonday < milestoneStart ? milestoneStart : currentWeekMonday;
-                var periodEnd = currentWeekSunday > milestoneEnd ? milestoneEnd : currentWeekSunday;
+                var (periodStart, periodEnd) = GoalAction.GetWeekPeriod(milestone, currentWeekMonday);
 
                 if (periodEnd <= todayDate)
                 {
@@ -284,10 +285,7 @@ namespace ProgressApp.Application.Services
                         var effectiveTarget = action.GetEffectiveTargetForPeriod(periodStart, periodEnd);
                         if (effectiveTarget <= 0) continue;
                         
-                        var completed = allCheckins
-                            .Where(c => c.Date >= periodStart && c.Date <= periodEnd)
-                            .SelectMany(c => c.ActionLogs)
-                            .Count(l => l.GoalActionId == action.Id && l.IsCompleted);
+                        var completed = milestone.GetCompletedCountForPeriod(periodStart, periodEnd, action.Id);
 
                         periodScoreSum += Math.Min(1.0, (double)completed / effectiveTarget);
                     }
@@ -301,6 +299,5 @@ namespace ProgressApp.Application.Services
 
             return (totalWeeklyScore, totalWeeklyWeight);
         }
-      
     }
 }

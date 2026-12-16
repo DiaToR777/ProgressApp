@@ -23,6 +23,7 @@ public sealed class TodayViewModelTests
         _messageMock = new Mock<IMessageService>();
         _analyticsMock = new Mock<IAnalyticsService>();
         _analyticsMock.Setup(a => a.GetCurrentStreakAsync()).ReturnsAsync(5);
+        _analyticsMock.Setup(a => a.GetTodayAnalyticsAsync()).ReturnsAsync((TodayAnalytics?)null);
         _serviceMock.Setup(s => s.GetActiveActionsAsync()).ReturnsAsync(new List<GoalAction>());
     }
 
@@ -61,8 +62,8 @@ public sealed class TodayViewModelTests
     public async Task Initialize_WhenMilestoneActive_ShouldLoadActionsAndSetFlags()
     {
         var actionId = Guid.NewGuid();
-        _analyticsMock.Setup(a => a.GetActiveMilestoneProgressAsync())
-            .ReturnsAsync(new MilestoneProgress { IsExpired = false });
+        _analyticsMock.Setup(a => a.GetTodayAnalyticsAsync())
+            .ReturnsAsync(new TodayAnalytics(new MilestoneProgress { IsExpired = false }, []));
         _serviceMock.Setup(s => s.GetActiveActionsAsync())
             .ReturnsAsync([new GoalAction { Id = actionId, Title = "Test Action" }]);
         _serviceMock.Setup(s => s.GetTodayAsync())
@@ -79,6 +80,69 @@ public sealed class TodayViewModelTests
         vm.IsMilestoneActive.Should().BeTrue();
         vm.CanShowActions.Should().BeTrue();
         vm.ActiveActions.Should().ContainSingle(a => a.ActionId == actionId && a.IsCompleted);
+    }
+
+    [TestMethod]
+    public async Task Initialize_WhenWeeklyProgressPresent_ShouldShowCompletedOverEffectiveTarget()
+    {
+        var weeklyActionId = Guid.NewGuid();
+        var dailyActionId = Guid.NewGuid();
+
+        _analyticsMock.Setup(a => a.GetTodayAnalyticsAsync())
+            .ReturnsAsync(new TodayAnalytics(
+                new MilestoneProgress { IsExpired = false },
+                [new ActionWeekProgress(weeklyActionId, 3, 5)]));
+        _serviceMock.Setup(s => s.GetActiveActionsAsync())
+            .ReturnsAsync([
+                new GoalAction { Id = weeklyActionId, Title = "Weekly", TargetCountPerWeek = 5 },
+                new GoalAction { Id = dailyActionId, Title = "Daily", TargetCountPerWeek = 7 }
+            ]);
+        _serviceMock.Setup(s => s.GetTodayAsync()).ReturnsAsync((DailyCheckin)null);
+
+        var vm = CreateViewModel();
+        await vm.Initialization;
+
+        var weekly = vm.ActiveActions.Single(a => a.ActionId == weeklyActionId);
+        weekly.ProgressText.Should().Be("3/5");
+        weekly.HasWeeklyProgress.Should().BeTrue();
+
+        var daily = vm.ActiveActions.Single(a => a.ActionId == dailyActionId);
+        daily.ProgressText.Should().BeEmpty();
+        daily.HasWeeklyProgress.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task Save_WhenMilestoneExpires_ShouldNotifyActionStateAndHideActions()
+    {
+        var actionId = Guid.NewGuid();
+        _serviceMock.Setup(s => s.GetTodayAsync()).ReturnsAsync((DailyCheckin)null!);
+        _analyticsMock.Setup(a => a.GetTodayAnalyticsAsync())
+            .ReturnsAsync(new TodayAnalytics(new MilestoneProgress { IsExpired = false }, []));
+        _serviceMock.Setup(s => s.GetActiveActionsAsync())
+            .ReturnsAsync([new GoalAction { Id = actionId, Title = "Test Action", TargetCountPerWeek = 5 }]);
+
+        var vm = CreateViewModel();
+        await vm.Initialization;
+
+        vm.Description = "Valid note";
+
+        var changedProperties = new List<string>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null)
+                changedProperties.Add(e.PropertyName);
+        };
+
+        _analyticsMock.Setup(a => a.GetTodayAnalyticsAsync())
+            .ReturnsAsync(new TodayAnalytics(new MilestoneProgress { IsExpired = true }, []));
+
+        await ((IAsyncRelayCommand)vm.SaveCommand).ExecuteAsync(null);
+
+        vm.HasActiveActions.Should().BeTrue();
+        vm.IsMilestoneActive.Should().BeFalse();
+        vm.CanShowActions.Should().BeFalse();
+        changedProperties.Should().Contain(nameof(vm.HasActiveActions));
+        changedProperties.Should().Contain(nameof(vm.CanShowActions));
     }
     
     [TestMethod]

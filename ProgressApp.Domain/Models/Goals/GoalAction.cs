@@ -20,4 +20,24 @@ public class GoalAction
         var scaledTarget = (int)Math.Ceiling(TargetCountPerWeek * daysInPeriod / 7.0);
         return Math.Clamp(scaledTarget, 1, daysInPeriod);
     }
+
+    public int GetEffectiveTargetForCurrentWeek(Milestone milestone, DateOnly today)
+    {
+        var diffToMonday = ((int)today.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
+        var weekMonday = today.AddDays(-diffToMonday);
+        var (periodStart, periodEnd) = GetWeekPeriod(milestone, weekMonday);
+
+        return GetEffectiveTargetForPeriod(periodStart, periodEnd);
+    }
+
+    public static (DateOnly Start, DateOnly End) GetWeekPeriod(Milestone milestone, DateOnly weekMonday)
+    {
+        var milestoneStart = milestone.StartDate;
+        var milestoneEnd = milestone.EndDate;
+
+        var periodStart = weekMonday < milestoneStart ? milestoneStart : weekMonday;
+        var periodEnd = weekMonday.AddDays(6) > milestoneEnd ? milestoneEnd : weekMonday.AddDays(6);
+
+        return (periodStart, periodEnd);
+    }
 }

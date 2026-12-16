@@ -31,10 +31,12 @@ namespace ProgressApp.WpfUI.ViewModels.Today
         
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsMilestoneActive))]
+        [NotifyPropertyChangedFor(nameof(CanShowActions))]
         private bool _isMilestoneMissing;
         
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsMilestoneActive))] 
+        [NotifyPropertyChangedFor(nameof(IsMilestoneActive))]
+        [NotifyPropertyChangedFor(nameof(CanShowActions))]
         private bool _isMilestoneExpired;
         
         public bool IsMilestoneActive => !IsMilestoneExpired && !IsMilestoneMissing;
@@ -75,8 +77,8 @@ namespace ProgressApp.WpfUI.ViewModels.Today
                 await _checkinService.SaveTodayAsync(Description, SelectedResult, completions);
 
                 CurrentStreak = await _analyticsService.GetCurrentStreakAsync();
-                MilestoneProgress = await _analyticsService.GetActiveMilestoneProgressAsync();
-                UpdateMilestoneState();
+                var analytics = await _analyticsService.GetTodayAnalyticsAsync();
+                ApplyAnalytics(analytics);
 
                 await _messageService.ShowInfoAsync("Msg_RecordSaved");
                 Log.Debug("TodayViewModel: Entry saved successfully");
@@ -97,10 +99,9 @@ namespace ProgressApp.WpfUI.ViewModels.Today
                 Log.Debug("TodayViewModel: Loading data for {Date}", CurrentDate);
 
                 var entry = await _checkinService.GetTodayAsync();
-                MilestoneProgress = await _analyticsService.GetActiveMilestoneProgressAsync();
-                
-                UpdateMilestoneState();
-                
+                var analytics = await _analyticsService.GetTodayAnalyticsAsync();
+                ApplyAnalytics(analytics);
+
                 if (IsMilestoneActive)
                 {
                     var actions = await _checkinService.GetActiveActionsAsync();
@@ -114,9 +115,10 @@ namespace ProgressApp.WpfUI.ViewModels.Today
 
                         ActiveActions.Add(vm);
                     }
-                    
-                    OnPropertyChanged(nameof(HasActiveActions));
-                    OnPropertyChanged(nameof(CanShowActions));
+
+                    ApplyWeeklyProgress(analytics?.WeeklyActions);
+
+                    RaiseActionStateChanged();
                 }
                 
                 CurrentStreak = await _analyticsService.GetCurrentStreakAsync();
@@ -144,6 +146,29 @@ namespace ProgressApp.WpfUI.ViewModels.Today
             RequestShowGoal?.Invoke();
         }
         
+        private void ApplyWeeklyProgress(IReadOnlyList<ActionWeekProgress>? weeklyProgress)
+        {
+            var byAction = weeklyProgress?
+                .ToDictionary(p => p.ActionId) ?? new Dictionary<Guid, ActionWeekProgress>();
+
+            foreach (var action in ActiveActions)
+                action.ApplyWeeklyProgress(byAction.GetValueOrDefault(action.ActionId));
+        }
+
+        private void ApplyAnalytics(TodayAnalytics? analytics)
+        {
+            MilestoneProgress = analytics?.Progress;
+            UpdateMilestoneState();
+            ApplyWeeklyProgress(analytics?.WeeklyActions);
+            RaiseActionStateChanged();
+        }
+
+        private void RaiseActionStateChanged()
+        {
+            OnPropertyChanged(nameof(HasActiveActions));
+            OnPropertyChanged(nameof(CanShowActions));
+        }
+
         private void UpdateMilestoneState()
         {
             if (MilestoneProgress == null)
