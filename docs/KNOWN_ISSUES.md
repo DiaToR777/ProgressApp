@@ -1,22 +1,26 @@
-# Known Issues: ConsistencyPercent Calculation for Weekly Actions
+# Known Issues
 
-Context: `CalculateDayScore`. Logic: an action with `TargetCountPerWeek >= 7` is daily and counts every day. An action with `TargetCountPerWeek < 7` is weekly and counts only on its "deadline day" (Sunday, or the last day of the milestone if `TargetDays` is shorter).
+### 1. Mid-milestone `GoalAction` additions are evaluated from milestone start
+- **Mechanism:** `GoalAction` does not currently store a `CreatedAt` / `StartDate` timestamp. When calculating weekly targets and consistency in `AnalyticsService`, every action is treated as active from `milestone.StartDate` through `milestone.EndDate`.
+- **Impact:** Adding a new weekly action midway through an active milestone counts all previous completed weeks against that action as missed (`0`), artificially lowering `ConsistencyPercent`.
+- **Planned fix:** Add a `CreatedAt` column to `GoalAction` via an EF Core migration. Skip periods ending before `CreatedAt`, and compute `effectiveStart = Max(milestone.StartDate, action.CreatedAt)` **before** calculating `daysInPeriod` so existing partial-week target scaling (`Ceiling(Target * daysInPeriod / 7.0)`) automatically applies to the week the action was added.
 
-## Known unresolved edge cases (ordered by likelihood of being hit in practice, descending)
+### 2. Deleting a `GoalAction` performs a hard delete
+- **Mechanism:** Removing a `GoalAction` deletes the entity and its associated historical `ActionLog` rows from the database rather than marking it inactive.
+- **Impact:** Historical daily/weekly scores and `ConsistencyPercent` are recalculated without the deleted action, altering past completed periods.
+- **Planned fix:** Replace hard delete with soft-delete (`IsArchived` / `DeletedAt`). Filter archived actions out of the active Today view while keeping their logs intact, and bound the action's active window via `effectiveEnd = Min(milestone.EndDate, action.DeletedAt ?? DateOnly.MaxValue)`. This trims the week of deletion at `DeletedAt` and scales `effectiveTarget` proportionally instead of penalizing days after removal.
 
-### 1. A missed deadline day (Sunday) wipes out the entire weekly score for a weekly action
-**Mechanism:** `CalculateDayScore` is only called for days that have a `DailyCheckin` row in the database. If the user doesn't open the app on Sunday specifically, there is no check-in, so the "did they fit within N/7 for the week" score for that weekly action is never computed for that day at all. Meanwhile, the absence of a check-in on Sunday does contribute `0` to the day's `totalScore` (per the separate "no check-in = 0 for that day" rule), but the score for the **whole week** on that weekly action is simply lost — even if the other 6 days were perfect.
-**Possible solutions (not chosen yet, decide at fix time):**
-- Compute weekly actions independently of whether a check-in exists on the deadline day — aggregate per calendar week in a separate pass, without depending on a `DailyCheckin` existing on Sunday specifically.
+### 3. `ConsistencyPercent` displays `0%` when no weekly periods are closed yet
+- **Mechanism:** `CalculateWeeklyScore` only includes a weekly period when `periodEnd <= todayDate`. On the first days of a milestone with only weekly actions (or no completed daily actions), `totalDailyWeight + totalWeeklyWeight` evaluates to `0`, and `ConsistencyPercent` renders as `0%` even if weekly check-ins are logged.
+- **Rationale:** Prevents artificial score drops at the start of every new calendar week before the user has had time to meet their weekly target. Live progress for the active week is shown separately as `X / Y` on the Today screen via `TodayAnalytics`.
+- **Planned fix:** Return a nullable/empty state (`null` → `—` in UI) when no periods have closed yet. If early crediting (`completed >= effectiveTarget` for an in-progress week) is added, either explicitly treat recalculation as dynamic against the current `Target` (acknowledging that raising `Target` mid-week can revert the week to in-progress and drop `ConsistencyPercent`), or disallow editing `Target` on active actions in favor of recreating the action with a new `CreatedAt`.
 
-### 2. A partial (truncated) week at the start or end of a milestone isn't proportional to the target
-**Mechanism:** if the milestone starts on a day other than Monday, the first week up to the nearest Sunday is shorter than 7 days, but `completedThisWeek >= action.TargetCountPerWeek` is still compared against the full weekly target without accounting for the truncation. The same applies to the last week if `TargetDays` isn't a multiple of 7.
-**When it shows up:** rarely — only if the user creates milestones with non-standard length or a start date other than Monday, and the action's target is close to the length of the truncated period (e.g. `TargetCountPerWeek = 6` but the truncated period is only 4 days — physically impossible).
-**Possible solutions:**
-- Scale the target proportionally for truncated periods (`ceil(TargetCountPerWeek * daysInPeriod / 7)`).
-- Or simply don't penalize an impossible target — treat the period as neutral if there physically aren't enough days in it to hit the target.
 
-## Priority going forward
-Issue 1 is more likely to show up in practice (one forgotten day is normal), issue 2 is more exotic (requires specific milestone start dates). If we come back to this — start with issue 1.
+---
 
-Doesn't block current functionality; fix as a separate task, not mixed with other changes — the consistency calculation is fragile enough as it is; touch it carefully and with tests pinned to specific dates.
+## Resolved in v2.1.0
+
+- **Missed Sunday check-in wiping out weekly score:** Fixed by aggregating weekly actions per calendar week in `CalculateWeeklyScore` (`while (currentWeekMonday <= milestoneEnd)`) and checking `periodEnd <= todayDate`, rather than relying on a `DailyCheckin` row existing on Sunday.
+- **Unscaled targets in partial weeks at milestone edges:** Fixed via proportional target scaling (`Ceiling(Target * daysInPeriod / 7.0)`, clamped to `[1, daysInPeriod]`) for trimmed start/end weeks.
+- **Duplicate check-ins inflating weekly counts:** Fixed by deduplicating `ActionLog` entries by calendar date in `GetCompletedCountForPeriod`.
+- **Unbounded `GoalAction.Title` length:** Added validation and max length constraints across UI (`MaxLength`), domain/service checks, and EF Core configuration.
