@@ -69,6 +69,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,4">
                                     <ui:TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
                                                 PlaceholderText="{Binding Source={StaticResource Langs}, Path=[Placeholder_ActionExample]}"
+                                                MaxLength="25"
                                                 Width="180" />
                                     <ui:NumberBox Value="{Binding TargetCountPerWeek}"
                                                   Minimum="1" Maximum="7"

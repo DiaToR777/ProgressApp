@@ -8,9 +8,10 @@ public class  DailyCheckin
     public Guid? MilestoneId { get; set; }
     
     public DayResult Result { get; set; }  
-    public DateTime Date { get; set; }
-    
-    public string? Description { get; set; } 
+    public DateOnly Date { get; set; }
+    public DateTime CreatedAt { get; set; }
+     
+    public required string Description { get; set; }
 
     public Milestone? Milestone { get; set; }
     

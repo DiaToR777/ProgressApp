@@ -15,8 +15,8 @@ namespace ProgressApp.Application.Services
         private readonly IGoalRepository _goalRepository;
 
         private const double SuccessThresholdPercent = 70;
-        
-        public AnalyticsService(IAnalyticsRepository analyticsRepository, 
+
+        public AnalyticsService(IAnalyticsRepository analyticsRepository,
             IUserRepository userRepository, IGoalRepository goalRepository)
         {
             _userRepository = userRepository;
@@ -24,14 +24,14 @@ namespace ProgressApp.Application.Services
             _analyticsRepository = analyticsRepository;
         }
 
-        public async Task<DateTime?> GetFirstEntryDateAsync()
+        public async Task<DateOnly?> GetFirstEntryDateAsync()
         {
             try
             {
                 var firstEntry = await _analyticsRepository.GetFirstEntryDateAsync();
 
-                Log.Debug("AnalyticsService: First entry date: {Date}", firstEntry?.Date);
-                return firstEntry?.Date;
+                Log.Debug("AnalyticsService: First entry date: {Date}", firstEntry);
+                return firstEntry;
             }
             catch (Exception ex)
             {
@@ -41,15 +41,15 @@ namespace ProgressApp.Application.Services
             }
         }
 
-        public async Task<List<DayCell>> GetHeatmapCellsAsync(DateTime from, DateTime to)
+        public async Task<List<DayCell>> GetHeatmapCellsAsync(DateOnly from, DateOnly to)
         {
             try
             {
                 var entries = await _analyticsRepository.GetEntriesByDateRangeAsync(from, to);
-                var lookup = entries.ToDictionary(e => e.Date.Date);
+                var lookup = entries.ToDictionary(e => e.Date);
 
                 var cells = new List<DayCell>();
-                for (var date = from.Date; date <= to.Date; date = date.AddDays(1))
+                for (var date = from; date <= to; date = date.AddDays(1))
                 {
                     var entry = lookup.GetValueOrDefault(date);
 
@@ -107,30 +107,31 @@ namespace ProgressApp.Application.Services
             }
         }
 
-        private int CalculateCurrentStreak(IEnumerable<(DateTime Date, DayResult Result)> entries)
+        private int CalculateCurrentStreak(IEnumerable<(DateOnly Date, DayResult Result)> entries)
         {
             var entriesList = entries.ToList();
             if (!entriesList.Any()) return 0;
 
-            var today = DateTime.Today;
+            var today = DateOnly.FromDateTime(DateTime.Today);
 
-            if (entriesList[0].Date.Date < today.AddDays(-1))
+
+            if (entriesList[0].Date < today.AddDays(-1))
                 return 0;
 
             int streak = 0;
-            DateTime expectedDate = entriesList[0].Date.Date;
+            DateOnly expectedDate = entriesList[0].Date;
 
             foreach (var entry in entriesList)
             {
                 if (entry.Result == DayResult.Relapse)
                     break;
 
-                if (entry.Date.Date == expectedDate)
+                if (entry.Date == expectedDate)
                 {
                     streak++;
                     expectedDate = expectedDate.AddDays(-1);
                 }
-                else if (entry.Date.Date < expectedDate)
+                else if (entry.Date < expectedDate)
                     break;
             }
 
@@ -138,6 +139,12 @@ namespace ProgressApp.Application.Services
         }
 
         public async Task<MilestoneProgress?> GetActiveMilestoneProgressAsync()
+        {
+            var analytics = await GetTodayAnalyticsAsync();
+            return analytics?.Progress;
+        }
+
+        public async Task<TodayAnalytics?> GetTodayAnalyticsAsync()
         {
             try
             {
@@ -150,45 +157,10 @@ namespace ProgressApp.Application.Services
                 var milestone = await _goalRepository.GetActiveMilestoneAsync(goal.Id);
                 if (milestone == null) return null;
 
-                var today = DateTime.Today;
-                var daysElapsed = (today.Date - milestone.StartDate.Date).Days + 1;
-                daysElapsed = Math.Clamp(daysElapsed, 0, milestone.TargetDays);
+                var today = DateOnly.FromDateTime(DateTime.Today);
+                var progress = CalculateMilestoneProgress(milestone, today);
 
-                var daysCompletionPercent = milestone.TargetDays > 0
-                    ? Math.Round((double)daysElapsed / milestone.TargetDays * 100, 1)
-                    : 0;
-
-                double totalScore = 0;
-                var allCheckins = milestone.Checkins.ToList();
-                var checkinsByDate = allCheckins.ToDictionary(c => c.Date.Date);
-
-                for (var date = milestone.StartDate.Date;
-                     date <= today.Date && date < milestone.StartDate.Date.AddDays(milestone.TargetDays);
-                     date = date.AddDays(1))
-                {
-                    if (checkinsByDate.TryGetValue(date, out var checkin))
-                        totalScore += CalculateDayScore(checkin, milestone, allCheckins);
-                }
-
-                var consistencyPercent = daysElapsed > 0
-                    ? Math.Round(totalScore / daysElapsed * 100, 1)
-                    : 0;
-
-                var isExpired = today.Date >= milestone.StartDate.Date.AddDays(milestone.TargetDays);
-                var clampedConsistency = Math.Clamp(consistencyPercent, 0, 100);
-
-                return new MilestoneProgress
-                {
-                    MilestoneId = milestone.Id,
-                    TargetDays = milestone.TargetDays,
-                    DaysElapsed = daysElapsed,
-                    DaysCompletionPercent = Math.Clamp(daysCompletionPercent, 0, 100),
-                    ConsistencyPercent = clampedConsistency,
-                    IsExpired = isExpired,
-                    SuggestedStatus = clampedConsistency >= SuccessThresholdPercent
-                        ? MilestoneStatus.Success
-                        : MilestoneStatus.Fail
-                };
+                return new TodayAnalytics(progress, milestone.GetCurrentWeekProgress(today));
             }
             catch (Exception ex)
             {
@@ -197,7 +169,75 @@ namespace ProgressApp.Application.Services
             }
         }
 
-        private double CalculateDayScore(DailyCheckin checkin, Milestone milestone, List<DailyCheckin> allCheckins)
+        internal MilestoneProgress CalculateMilestoneProgress(Milestone milestone, DateOnly today)
+        {
+            
+            var milestoneStart = milestone.StartDate;
+            
+            var milestoneEnd = milestone.EndDate;
+
+            var daysElapsed = (today.DayNumber - milestoneStart.DayNumber) + 1;
+            
+            daysElapsed = Math.Clamp(daysElapsed, 0, milestone.TargetDays);
+
+            var daysCompletionPercent = milestone.TargetDays > 0
+                ? Math.Clamp(Math.Round((double)daysElapsed / milestone.TargetDays * 100, 1), 0, 100)
+                : 0;
+
+            var effectiveEnd = today < milestoneEnd ? today : milestoneEnd;
+            var allCheckins = milestone.Checkins.ToList();
+            var checkinsByDate = allCheckins
+                .GroupBy(c => c.Date)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            var dailyActions = milestone.Actions.Where(a => a.TargetCountPerWeek >= 7).ToList();
+            var weeklyActions = milestone.Actions.Where(a => a.TargetCountPerWeek < 7).ToList();
+
+            double dailyScore = 0;
+            double dailyWeight = 0;
+
+            if (daysElapsed > 0 && dailyActions.Count > 0)
+            {
+                for (var date = milestoneStart; date <= effectiveEnd; date = date.AddDays(1))
+                {
+                    dailyWeight += 1.0;
+                    if (checkinsByDate.TryGetValue(date, out var checkin))
+                    {
+                        dailyScore += CalculateDailyScoreForDay(checkin, dailyActions);
+                    }
+                }
+            }
+
+            var (weeklyScore, weeklyWeight) = CalculateWeeklyScore(
+                milestone,
+                today,
+                weeklyActions);
+
+            var totalScore = dailyScore + weeklyScore;
+            var totalDenominator = dailyWeight + weeklyWeight;
+
+            var consistencyPercent = totalDenominator > 0
+                ? Math.Round(totalScore / totalDenominator * 100, 1)
+                : 0;
+
+            var isExpired = today > milestoneEnd;
+            var clampedConsistency = Math.Clamp(consistencyPercent, 0, 100);
+
+            return new MilestoneProgress
+            {
+                MilestoneId = milestone.Id,
+                TargetDays = milestone.TargetDays,
+                DaysElapsed = daysElapsed,
+                DaysCompletionPercent = daysCompletionPercent,
+                ConsistencyPercent = clampedConsistency,
+                IsExpired = isExpired,
+                SuggestedStatus = clampedConsistency >= SuccessThresholdPercent
+                    ? MilestoneStatus.Success
+                    : MilestoneStatus.Fail
+            };
+        }
+
+        private static double CalculateDailyScoreForDay(DailyCheckin checkin, List<GoalAction> dailyActions)
         {
             if (checkin.ActionLogs.Count == 0)
             {
@@ -205,45 +245,59 @@ namespace ProgressApp.Application.Services
                 {
                     DayResult.Success => 1.0,
                     DayResult.PartialSuccess => 0.5,
-                    DayResult.Relapse => 0.0,
                     _ => 0.0
                 };
             }
 
-            var loggedActionIds = checkin.ActionLogs.Select(l => l.GoalActionId).ToHashSet();
-            var dayActions = milestone.Actions.Where(a => loggedActionIds.Contains(a.Id)).ToList();
-
-            if (dayActions.Count == 0) return 1.0;
-
-            var dailyActions = dayActions.Where(a => a.TargetCountPerWeek >= 7).ToList();
-            var weeklyActions = dayActions.Where(a => a.TargetCountPerWeek < 7).ToList();
-
-            var dueActionsCount = dailyActions.Count;
-            var earnedScore = (double)checkin.ActionLogs
+            var completedDailyCount = checkin.ActionLogs
                 .Count(l => l.IsCompleted && dailyActions.Any(a => a.Id == l.GoalActionId));
 
-            var isWeekEnd = checkin.Date.DayOfWeek == DayOfWeek.Sunday
-                            || checkin.Date.Date == milestone.StartDate.AddDays(milestone.TargetDays - 1).Date;
+            return (double)completedDailyCount / dailyActions.Count;
+        }
 
-            if (isWeekEnd && weeklyActions.Count > 0)
+        private static (double Score, double Weight) CalculateWeeklyScore(
+            Milestone milestone,
+            DateOnly todayDate,
+            List<GoalAction> weeklyActions)
+        {
+            var milestoneStart = milestone.StartDate;
+            var milestoneEnd = milestone.EndDate;
+
+            if (weeklyActions.Count == 0 || milestoneEnd < milestoneStart)
+                return (0, 0);
+
+            var diffToMonday = ((int)milestoneStart.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
+            var currentWeekMonday = milestoneStart.AddDays(-diffToMonday);
+
+            double totalWeeklyScore = 0;
+            double totalWeeklyWeight = 0;
+
+            while (currentWeekMonday <= milestoneEnd)
             {
-                var weekStart = checkin.Date.AddDays(-6);
+                var (periodStart, periodEnd) = GoalAction.GetWeekPeriod(milestone, currentWeekMonday);
 
-                foreach (var action in weeklyActions)
+                if (periodEnd <= todayDate)
                 {
-                    dueActionsCount++;
+                    double periodScoreSum = 0;
 
-                    var completedThisWeek = allCheckins
-                        .Where(c => c.Date.Date >= weekStart.Date && c.Date.Date <= checkin.Date.Date)
-                        .SelectMany(c => c.ActionLogs)
-                        .Count(l => l.GoalActionId == action.Id && l.IsCompleted);
+                    foreach (var action in weeklyActions)
+                    {
+                        var effectiveTarget = action.GetEffectiveTargetForPeriod(periodStart, periodEnd);
+                        if (effectiveTarget <= 0) continue;
+                        
+                        var completed = milestone.GetCompletedCountForPeriod(periodStart, periodEnd, action.Id);
 
-                    if (completedThisWeek >= action.TargetCountPerWeek)
-                        earnedScore += 1;
+                        periodScoreSum += Math.Min(1.0, (double)completed / effectiveTarget);
+                    }
+
+                    totalWeeklyScore += periodScoreSum / weeklyActions.Count;
+                    totalWeeklyWeight += 1.0;
                 }
+
+                currentWeekMonday = currentWeekMonday.AddDays(7);
             }
 
-            return dueActionsCount > 0 ? earnedScore / dueActionsCount : 1.0;
+            return (totalWeeklyScore, totalWeeklyWeight);
         }
     }
 }

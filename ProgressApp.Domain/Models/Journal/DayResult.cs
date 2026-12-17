@@ -1,6 +1,5 @@
-﻿using System.ComponentModel;
+﻿namespace ProgressApp.Domain.Models.Journal;
 
-namespace ProgressApp.Domain.Models.Journal;
 public enum DayResult
 {
     Success = 1,

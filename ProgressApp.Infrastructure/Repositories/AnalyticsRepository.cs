@@ -15,7 +15,7 @@ namespace ProgressApp.Infrastructure.Repositories
             _scopeFactory = scopeFactory;
         }
 
-        public async Task<List<DailyCheckin>> GetEntriesByDateRangeAsync(DateTime from, DateTime to)
+        public async Task<List<DailyCheckin>> GetEntriesByDateRangeAsync(DateOnly from,DateOnly to)
         {
             using var scope = _scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<ProgressDbContext>();
@@ -27,7 +27,7 @@ namespace ProgressApp.Infrastructure.Repositories
                 .Where(e => e.Date >= from && e.Date <= to)
                 .OrderBy(e => e.Date)
                 .ToListAsync();
-        }
+        } 
 
         public async Task<List<DailyCheckin>> GetEntriesForStreakAsync()
         {
@@ -40,7 +40,7 @@ namespace ProgressApp.Infrastructure.Repositories
                 .ToListAsync();
         }
 
-        public async Task<DateTime?> GetFirstEntryDateAsync()
+        public async Task<DateOnly?> GetFirstEntryDateAsync()
         {
             using var scope = _scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<ProgressDbContext>();

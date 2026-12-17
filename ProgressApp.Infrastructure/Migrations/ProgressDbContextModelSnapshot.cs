@@ -107,7 +107,7 @@ namespace ProgressApp.Infrastructure.Migrations
                     b.Property<Guid>("GoalId")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("StartDate")
+                    b.Property<DateOnly>("StartDate")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Status")
@@ -129,10 +129,14 @@ namespace ProgressApp.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("Date")
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Description")
+                        .IsRequired()
                         .HasMaxLength(1500)
                         .HasColumnType("TEXT");
 
@@ -144,40 +148,14 @@ namespace ProgressApp.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MilestoneId", "Date")
+                    b.HasIndex("Date")
                         .IsUnique()
+                        .HasDatabaseName("IX_Checkins_Date");
+
+                    b.HasIndex("MilestoneId", "Date")
                         .HasDatabaseName("IX_Checkins_Milestone_Date");
 
                     b.ToTable("Checkins");
-                });
-
-            modelBuilder.Entity("ProgressApp.Domain.Models.Journal.JournalEntry", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("Date")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasMaxLength(1500)
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Result")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Date")
-                        .IsUnique()
-                        .HasDatabaseName("IX_Entries_Date");
-
-                    b.ToTable("Entries", (string)null);
                 });
 
             modelBuilder.Entity("ProgressApp.Domain.Models.Settings.AppSettings", b =>

@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ProgressApp.Domain\ProgressApp.Domain.csproj" />
+    <InternalsVisibleTo Include="ProgressAppTest"/>
   </ItemGroup>
-
+  
 </Project>

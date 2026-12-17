@@ -57,7 +57,6 @@ namespace ProgressApp.WpfUI
             services.AddSingleton<IAuthRepository, AuthRepository>();
             services.AddSingleton<IGoalRepository, GoalRepository>();
             services.AddSingleton<IUserRepository, UserRepository>();
-            services.AddSingleton<IUserRepository, UserRepository>();
 
             services.AddSingleton<IOnboardingService, OnboardingService>();
             services.AddSingleton<IGoalService, GoalService>();

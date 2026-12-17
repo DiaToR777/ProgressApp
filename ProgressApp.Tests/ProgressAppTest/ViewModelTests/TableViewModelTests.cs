@@ -32,7 +32,8 @@ public sealed class TableViewModelTests
                 MilestoneId = Guid.NewGuid(),
                 Description = "Day 1",
                 Result = DayResult.Success,
-                Date = DateTime.Now,
+                Date = DateOnly.FromDateTime(DateTime.Today),
+                CreatedAt = DateTime.Now
             }
         };
         _serviceMock.Setup(s => s.GetAllEntriesAsync()).ReturnsAsync(testEntries);

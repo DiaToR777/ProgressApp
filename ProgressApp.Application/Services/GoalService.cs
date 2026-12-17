@@ -176,8 +176,8 @@ public class GoalService : IGoalService
             var milestone = new Milestone
             {
                 Id = Guid.NewGuid(),
-                GoalId = goal.Id,
-                StartDate = DateTime.Today,
+                GoalId = goal.Id, 
+                StartDate = DateOnly.FromDateTime(DateTime.Today),
                 TargetDays = milestoneDays,
                 Status = MilestoneStatus.Active
             };

@@ -23,14 +23,14 @@ public sealed class AnalyticsViewModelTests
     [TestMethod]
     public async Task SelectedViewOption_ChangeToHeatmap_ShouldSwitchView()
     {
-        var anaMock = new Mock<IAnalyticsService>();
+        var analyticsMock = new Mock<IAnalyticsService>();
         var msgMock = new Mock<IMessageService>();
 
-        anaMock.Setup(a => a.GetFirstEntryDateAsync()).ReturnsAsync(DateTime.Today);
-        anaMock.Setup(a => a.GetHeatmapCellsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>()))
+        analyticsMock.Setup(a => a.GetFirstEntryDateAsync()).ReturnsAsync(DateOnly.FromDateTime(DateTime.Today));
+        analyticsMock.Setup(a => a.GetHeatmapCellsAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
                .ReturnsAsync(new List<DayCell>());
 
-        var heatmapVm = new HeatmapViewModel(anaMock.Object, msgMock.Object);
+        var heatmapVm = new HeatmapViewModel(analyticsMock.Object, msgMock.Object);
 
         _spMock.Setup(sp => sp.GetService(typeof(HeatmapViewModel)))
                .Returns(heatmapVm);
